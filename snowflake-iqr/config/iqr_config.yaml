@@ -1,0 +1,203 @@
+# IQR Configuration File (v1.0)
+# Runtime configuration for Intelligent Query Router
+
+routing:
+  rules:
+    # Rule 1: Dataset Size Threshold
+    # Queries with total dataset > this value route to Snowflake
+    dataset_size_mb: 500
+    
+    # Rule 3: Large Join Threshold
+    # Joins with table > this value route to Snowflake
+    large_join_mb: 100
+    
+    # Rule 2: Window Functions
+    # reject = always route to Snowflake
+    window_functions: "reject"
+    
+    # Rule 4: Mutations (INSERT, UPDATE, DELETE)
+    # reject = always route to Snowflake
+    mutations: "reject"
+    
+    # Rule 5: Complex Operations
+    # reject_with_confidence_95 = route to SF with 95% confidence
+    complex_operations: "reject_with_confidence_95"
+    
+  metadata:
+    # Metadata cache time-to-live (hours)
+    cache_ttl_hours: 1
+    
+    # Maximum time to wait for metadata collection (seconds)
+    collection_timeout_seconds: 30
+    
+    # Enable freshness checking (validate cache age)
+    freshness_check_enabled: true
+    
+    # Use TABLE_STORAGE_METRICS as fallback if INFORMATION_SCHEMA unavailable
+    use_storage_metrics_fallback: true
+
+duckdb:
+  execution:
+    # Maximum query execution time (seconds)
+    timeout_seconds: 300
+    
+    # Memory limit per container (MB)
+    memory_limit_mb: 2048
+    
+    # CPU cores per container
+    cpu_cores: 2
+    
+    # Maximum concurrent DuckDB queries
+    max_concurrent_queries: 10
+    
+    # Enable streaming execution (if supported by DuckDB)
+    streaming_enabled: false
+  
+  container:
+    # Container image (must be published to Snowflake registry)
+    image: "snowflake-duckdb:latest"
+    
+    # Container registry URL
+    registry: "us-east1-docker.pkg.dev/snowflake/iqr"
+    
+    # Image pull policy: Always, IfNotPresent, Never
+    pull_policy: "IfNotPresent"
+    
+    # Container startup timeout (seconds)
+    startup_timeout_seconds: 30
+
+logging:
+  execution_log:
+    # Log retention period (days)
+    retention_days: 30
+    
+    # Query hashing algorithm: SHA256, SHA512
+    query_hash_algorithm: "SHA256"
+    
+    # Store raw query text (NOT RECOMMENDED - PII risk)
+    store_query_text: false
+    
+    # Store query result data (NOT RECOMMENDED - storage cost)
+    store_result_data: false
+    
+    # Store query parameter values (NOT RECOMMENDED - PII risk)
+    store_parameter_values: false
+    
+    # Enable detailed rule evaluation logging
+    log_rule_evaluations: true
+    
+    # Enable metadata collection timing logs
+    log_metadata_timing: true
+  
+  metrics:
+    # Metrics aggregation granularity: hourly, daily
+    granularity: "hourly"
+    
+    # Enable automatic metrics aggregation
+    aggregation_enabled: true
+    
+    # Metrics retention (days, 0 = unlimited)
+    retention_days: 90
+
+monitoring:
+  alerts:
+    # Alert if fallback rate exceeds this percentage (1 hour window)
+    fallback_rate_threshold: 5.0
+    
+    # Alert if timeout rate exceeds this percentage (1 hour window)
+    timeout_rate_threshold: 2.0
+    
+    # Alert if metadata cache hit rate below this percentage
+    metadata_cache_hit_threshold: 80.0
+    
+    # Alert if metadata collection timeout rate exceeds this percentage
+    metadata_collection_timeout_threshold: 10.0
+    
+    # Alert if DuckDB container startup time exceeds this (seconds)
+    container_startup_threshold_seconds: 10.0
+    
+    # Alert severity: INFO, WARNING, ERROR, CRITICAL
+    default_severity: "WARNING"
+  
+  dashboards:
+    # Enable dashboard views
+    enabled: true
+    
+    # Dashboard refresh interval (minutes)
+    refresh_interval_minutes: 5
+    
+    # Enable real-time metrics (higher cost)
+    realtime_enabled: false
+
+security:
+  rbac:
+    # Enforce user isolation in views (row-level security)
+    enforce_user_isolation: true
+    
+    # Allow admins to override user isolation
+    allow_admin_override: true
+    
+    # Enable role hierarchy (admin inherits user permissions)
+    enable_role_hierarchy: true
+  
+  encryption:
+    # Enable query hashing (PII protection)
+    query_hash_enabled: true
+    
+    # Enable PII masking in logs
+    pii_masking_enabled: true
+    
+    # Encrypt execution logs at rest
+    encrypt_logs_at_rest: true
+  
+  audit:
+    # Log all view accesses
+    log_view_access: true
+    
+    # Log all stored procedure executions
+    log_procedure_execution: true
+    
+    # Audit log retention (days)
+    audit_retention_days: 365
+
+performance:
+  # Enable query result caching (experimental)
+  result_caching_enabled: false
+  
+  # Enable metadata prefetching
+  metadata_prefetch_enabled: false
+  
+  # Enable connection pooling for DuckDB containers (v1.1+)
+  connection_pooling_enabled: false
+
+marketplace:
+  # Enable marketplace features (billing, usage limits)
+  enabled: false
+  
+  # Billing model: per_execution, per_credit_saved, subscription
+  billing_model: "per_execution"
+  
+  # Free tier limit (executions per period)
+  free_tier_limit: 100
+  
+  # Free tier period: day, week, month
+  free_tier_period: "month"
+  
+  # Hard limit enforcement (reject queries after limit)
+  enforce_hard_limit: false
+  
+  # Soft limit warning threshold (percentage of free tier)
+  soft_limit_warning_threshold: 80.0
+
+experimental:
+  # Enable ML-based routing (v2.0+)
+  ml_routing_enabled: false
+  
+  # Enable query pattern learning
+  pattern_learning_enabled: false
+  
+  # Enable predictive metadata caching
+  predictive_caching_enabled: false
+  
+  # Enable cost prediction
+  cost_prediction_enabled: false

@@ -1,0 +1,114 @@
+# Snowflake Native App Manifest
+# Intelligent Query Router (IQR) v1.0
+
+manifest_version: 1
+
+version:
+  name: "1.0.0"
+  label: "IQR v1.0 - Intelligent Query Router"
+  comment: "Initial release with deterministic routing and DuckDB integration"
+
+artifacts:
+  setup_script: setup.sql
+  readme: README.md
+  
+  extension_code: true
+  
+configuration:
+  log_level: INFO
+  trace_level: OFF
+
+privileges:
+  - EXECUTE TASK
+  - EXECUTE MANAGED TASK
+  - CREATE DATABASE
+  - CREATE SCHEMA
+  - CREATE TABLE
+  - CREATE VIEW
+  - CREATE PROCEDURE
+  - CREATE FUNCTION
+  - CREATE STAGE
+  - USAGE ON WAREHOUSE
+  - CREATE SERVICE
+  - BIND SERVICE ENDPOINT
+
+references:
+  - snowflake.account_usage.table_storage_metrics:
+      label: "Table Storage Metrics"
+      description: "Access to table storage metrics for metadata collection"
+      privileges:
+        - SELECT
+      
+  - snowflake.information_schema.tables:
+      label: "Information Schema Tables"
+      description: "Access to table metadata"
+      privileges:
+        - SELECT
+
+  - snowflake.information_schema.columns:
+      label: "Information Schema Columns"
+      description: "Access to column metadata"
+      privileges:
+        - SELECT
+
+application_roles:
+  - name: IQR_ADMIN_ROLE
+    label: "IQR Administrator"
+    comment: "Full access to IQR including configuration and all logs"
+    
+  - name: IQR_USER_ROLE
+    label: "IQR User"
+    comment: "Execute queries and view own execution history"
+    
+  - name: IQR_VIEWER_ROLE
+    label: "IQR Viewer"
+    comment: "Read-only access to aggregated metrics"
+
+streamlit:
+  enabled: false
+
+telemetry:
+  enabled: true
+  
+metadata:
+  name: "Intelligent Query Router"
+  display_name: "IQR - Intelligent Query Router"
+  description: |
+    Automatically routes queries between DuckDB and Snowflake to optimize costs 
+    while maintaining performance. Uses deterministic routing rules, provides 
+    transparent fallback, and tracks credit savings with comprehensive observability.
+  
+  version: "1.0.0"
+  
+  categories:
+    - "Data Engineering"
+    - "Cost Optimization"
+    - "Query Performance"
+  
+  keywords:
+    - "query routing"
+    - "cost optimization"
+    - "duckdb"
+    - "analytics"
+    - "performance"
+  
+  provider:
+    name: "Your Organization"
+    website: "https://example.com"
+    support_email: "support@example.com"
+  
+  documentation:
+    - name: "Configuration Guide"
+      url: "docs/CONFIGURATION.md"
+    - name: "Routing Rules"
+      url: "docs/ROUTING_RULES.md"
+    - name: "API Reference"
+      url: "docs/API_REFERENCE.md"
+    - name: "Troubleshooting"
+      url: "docs/TROUBLESHOOTING.md"
+  
+  screenshots:
+    - "assets/architecture.png"
+    - "assets/dashboard.png"
+  
+  icon: "assets/icon.png"
