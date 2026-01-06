@@ -176,11 +176,12 @@ CREATE STAGE IF NOT EXISTS IQR_EXTERNAL_STAGE_GCS
   COMMENT = 'External stage for GCS data access (DuckDB queries)';
 */
 
--- Grant usage on stages to IQR roles
-GRANT USAGE ON STAGE IQR_INTERNAL_STAGE TO ROLE IQR_USER_ROLE;
-GRANT USAGE ON STAGE IQR_INTERNAL_STAGE TO ROLE IQR_ADMIN_ROLE;
+-- Grant permissions on stages to IQR roles
+-- Internal stages require READ and WRITE instead of USAGE
+GRANT READ, WRITE ON STAGE IQR_INTERNAL_STAGE TO ROLE IQR_USER_ROLE;
+GRANT READ, WRITE ON STAGE IQR_INTERNAL_STAGE TO ROLE IQR_ADMIN_ROLE;
 
--- Uncomment these grants if you create external stages
+-- Uncomment these grants if you create external stages (external stages use USAGE)
 -- GRANT USAGE ON STAGE IQR_EXTERNAL_STAGE_S3 TO ROLE IQR_USER_ROLE;
 -- GRANT USAGE ON STAGE IQR_EXTERNAL_STAGE_S3 TO ROLE IQR_ADMIN_ROLE;
 
