@@ -49,8 +49,11 @@ BEGIN
   );
 END;
 
+
+-- Add comment before resuming
+COMMENT ON TASK TASK_CLEANUP_LOGS IS 
+  'Daily cleanup of execution logs older than 30 days and expired cache entries';
+
 -- Start the task
 ALTER TASK TASK_CLEANUP_LOGS RESUME;
 
-COMMENT ON TASK TASK_CLEANUP_LOGS IS 
-  'Daily cleanup of execution logs older than 30 days and expired cache entries';

@@ -19,6 +19,7 @@ RETURNS OBJECT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -255,12 +256,9 @@ def create_decision(target_engine: str, confidence: int, reason: str,
         'rule_evaluations': rule_evaluations,
         'fallback_plan': 'SNOWFLAKE'  # Always fallback to Snowflake
     }
-
-# Entry point
-return main(session, metadata)
 $$;
 
-COMMENT ON PROCEDURE SP_EVALUATE_ROUTING_RULES IS 
+COMMENT ON PROCEDURE SP_EVALUATE_ROUTING_RULES(OBJECT) IS 
   'Evaluates 6 deterministic routing rules in order. Returns routing decision with confidence and reasoning.';
 
 -- Grant execute permission

@@ -21,6 +21,7 @@ RETURNS OBJECT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -55,85 +56,113 @@ def main(session: snowpark.Session, query_sql: str, user_role: str,
     start_time = datetime.now()
     
     try:
-        # Step 1: Validate user permissions
-        # (In production, check if user has SELECT on target tables)
-        # For v1, we assume permission check is done by Snowflake
-        
-        # Step 2: Hash query for PII protection
+        # Step 1: Hash query for PII protection
         query_hash = hashlib.sha256(query_sql.encode()).hexdigest()
         
-        # Step 3: Analyze query structure
-        analysis_result = session.call(
-            'SP_ANALYZE_QUERY',
-            query_sql
-        )
+        # Step 2: Analyze query structure
+        # session.call() returns the actual return value (OBJECT type returns as dict or string)
+        analysis_result_raw = session.call('SP_ANALYZE_QUERY', query_sql)
+        
+        # Handle string response (JSON serialized)
+        if isinstance(analysis_result_raw, str):
+            try:
+                analysis_result = json.loads(analysis_result_raw)
+            except:
+                analysis_result = {'parse_error': 'Invalid response format'}
+        else:
+            analysis_result = analysis_result_raw
         
         # Handle parse errors (conservative routing)
-        if 'parse_error' in analysis_result:
-            return create_routing_decision(
-                session=session,
-                execution_id=execution_id,
-                request_id=request_id,
-                user_role=user_role,
-                query_hash=query_hash,
-                target_engine='SNOWFLAKE',
-                confidence=100,
-                reason=f"Could not parse query: {analysis_result['parse_error']}",
-                metadata=analysis_result,
-                rule_results=[]
-            )
+        if analysis_result and 'parse_error' in analysis_result:
+            return {
+                'execution_id': execution_id,
+                'request_id': request_id,
+                'target_engine': 'SNOWFLAKE',
+                'confidence': 100,
+                'routing_reason': f"Could not parse query: {analysis_result['parse_error']}",
+                'estimated_credit_saved': 0.0,
+                'fallback_plan': 'SNOWFLAKE',
+                'rule_evaluations': [],
+                'metadata': analysis_result
+            }
         
-        # Step 4: Collect metadata for tables in query
-        metadata = session.call(
-            'SP_GET_TABLE_STATS',
-            analysis_result.get('tables', [])
-        )
+        # Step 3: Collect metadata for tables in query
+        tables_list = analysis_result.get('tables', []) if analysis_result else []
+        metadata_raw = session.call('SP_GET_TABLE_STATS', tables_list)
+        
+        # Handle string response
+        if isinstance(metadata_raw, str):
+            try:
+                metadata = json.loads(metadata_raw)
+            except:
+                metadata = {}
+        else:
+            metadata = metadata_raw
         
         # Merge analysis and metadata
-        full_metadata = {**analysis_result, **metadata}
+        full_metadata = {**(analysis_result or {}), **(metadata or {})}
         
-        # Step 5: Evaluate routing rules
-        routing_decision = session.call(
-            'SP_EVALUATE_ROUTING_RULES',
-            full_metadata
-        )
+        # Step 4: Evaluate routing rules
+        routing_decision_raw = session.call('SP_EVALUATE_ROUTING_RULES', full_metadata)
         
-        # Step 6: Estimate credit savings if routed to DuckDB
-        if routing_decision['target_engine'] == 'DUCKDB':
-            estimated_credits = session.call(
-                'UDF_ESTIMATE_CREDITS',
-                full_metadata.get('total_dataset_size_mb', 0)
-            )
+        # Handle string response
+        if isinstance(routing_decision_raw, str):
+            try:
+                routing_decision = json.loads(routing_decision_raw)
+            except:
+                routing_decision = None
+        else:
+            routing_decision = routing_decision_raw
+        
+        # Step 5: Estimate credit savings if routed to DuckDB
+        if routing_decision and routing_decision.get('target_engine') == 'DUCKDB':
+            dataset_size = float(full_metadata.get('total_dataset_size_mb', 0))
+            # Use SQL for UDF call with explicit type
+            result = session.sql(
+                f"SELECT UDF_ESTIMATE_CREDITS({dataset_size}::FLOAT) AS credits"
+            ).collect()
+            estimated_credits = float(result[0]['CREDITS']) if result else 0.0
             routing_decision['estimated_credit_saved'] = estimated_credits
         else:
-            routing_decision['estimated_credit_saved'] = 0.0
+            if routing_decision:
+                routing_decision['estimated_credit_saved'] = 0.0
         
-        # Step 7: Log execution decision
+        # Step 6: Log execution decision
         session.call(
             'SP_LOG_EXECUTION',
             execution_id,
             request_id,
             user_role,
             query_hash,
-            routing_decision,
+            routing_decision or {},
             full_metadata
         )
         
-        # Step 8: Return routing decision
+        # Step 7: Return routing decision
+        # Ensure routing_decision is not None
+        if not routing_decision:
+            routing_decision = {
+                'target_engine': 'SNOWFLAKE',
+                'confidence': 100,
+                'reason': 'No routing decision returned',
+                'estimated_credit_saved': 0.0,
+                'rule_evaluations': []
+            }
+        
         return {
             'execution_id': execution_id,
             'request_id': request_id,
-            'target_engine': routing_decision['target_engine'],
-            'confidence': routing_decision['confidence'],
-            'routing_reason': routing_decision['reason'],
+            'target_engine': routing_decision.get('target_engine', 'SNOWFLAKE'),
+            'confidence': routing_decision.get('confidence', 100),
+            'routing_reason': routing_decision.get('reason', 'Unknown'),
             'estimated_credit_saved': routing_decision.get('estimated_credit_saved', 0.0),
-            'fallback_plan': 'SNOWFLAKE',  # Always fallback to Snowflake
+            'fallback_plan': 'SNOWFLAKE',
             'rule_evaluations': routing_decision.get('rule_evaluations', []),
             'metadata': {
                 'dataset_size_mb': full_metadata.get('total_dataset_size_mb', 0),
                 'table_count': len(full_metadata.get('tables', [])),
-                'has_window_function': full_metadata.get('has_window_function', False),
-                'has_large_join': full_metadata.get('has_large_join', False)
+                'has_window_function': full_metadata.get('operations', {}).get('has_window_function', False),
+                'has_large_join': full_metadata.get('operations', {}).get('has_large_join', False)
             }
         }
         
@@ -141,7 +170,7 @@ def main(session: snowpark.Session, query_sql: str, user_role: str,
         # On any error, fail safe to Snowflake
         error_msg = str(e)
         
-        # Log error
+        # Log error (best effort)
         try:
             session.call(
                 'SP_LOG_EXECUTION',
@@ -187,12 +216,9 @@ def create_routing_decision(session, execution_id, request_id, user_role,
         'rule_evaluations': rule_results,
         'metadata': metadata
     }
-
-# Entry point
-return main(session, query_sql, user_role, request_id, execution_context)
 $$;
 
-COMMENT ON PROCEDURE SP_ROUTE_QUERY IS 
+COMMENT ON PROCEDURE SP_ROUTE_QUERY(VARCHAR, VARCHAR, VARCHAR, OBJECT) IS 
   'Main entry point for query routing. Returns routing decision with engine, confidence, and reasoning.';
 
 -- Grant execute permission

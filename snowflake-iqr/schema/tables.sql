@@ -105,17 +105,10 @@ CREATE TABLE IF NOT EXISTS T_EXECUTION_LOG (
 );
 
 -- Create indexes for common query patterns
-CREATE INDEX IF NOT EXISTS idx_execution_log_user_role 
-  ON T_EXECUTION_LOG(user_role, created_at DESC);
+-- In Snowflake, traditional B-Tree indexes do not exist.
+-- Data pruning is handled via micro-partitions and clustering keys.
+-- The CLUSTER BY clause below mimics the performance benefit of an index on date/role.
 
-CREATE INDEX IF NOT EXISTS idx_execution_log_status 
-  ON T_EXECUTION_LOG(status, created_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_execution_log_engine 
-  ON T_EXECUTION_LOG(target_engine, created_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_execution_log_created 
-  ON T_EXECUTION_LOG(created_at DESC);
 
 -- Add clustering for better query performance
 ALTER TABLE T_EXECUTION_LOG CLUSTER BY (created_at, user_role);
@@ -152,11 +145,8 @@ CREATE TABLE IF NOT EXISTS T_ROUTING_DECISIONS (
   FOREIGN KEY (execution_id) REFERENCES T_EXECUTION_LOG(execution_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_routing_decisions_execution 
-  ON T_ROUTING_DECISIONS(execution_id);
-
-CREATE INDEX IF NOT EXISTS idx_routing_decisions_engine 
-  ON T_ROUTING_DECISIONS(target_engine, decided_at DESC);
+-- Clustering key handles sorting/pruning
+ALTER TABLE T_ROUTING_DECISIONS CLUSTER BY (decided_at, execution_id);
 
 -- ============================================================================
 -- TABLE: T_METRICS
@@ -207,8 +197,7 @@ CREATE TABLE IF NOT EXISTS T_METRICS (
   UNIQUE (metric_hour, engine_used, status)
 );
 
-CREATE INDEX IF NOT EXISTS idx_metrics_hour 
-  ON T_METRICS(metric_hour DESC);
+-- Clustering key handles sorting/pruning
 
 ALTER TABLE T_METRICS CLUSTER BY (metric_hour);
 
@@ -254,14 +243,9 @@ CREATE TABLE IF NOT EXISTS T_METADATA_CACHE (
   updated_at TIMESTAMP_NTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_metadata_cache_key 
-  ON T_METADATA_CACHE(cache_key);
-
-CREATE INDEX IF NOT EXISTS idx_metadata_cache_valid 
-  ON T_METADATA_CACHE(valid_until DESC);
-
-CREATE INDEX IF NOT EXISTS idx_metadata_cache_table 
-  ON T_METADATA_CACHE(database_name, schema_name, table_name);
+-- Use Search Optimization or just Clustering for these if needed
+-- For v1, volume is low enough that micro-partitions scan fast enough
+ALTER TABLE T_METADATA_CACHE CLUSTER BY (database_name, schema_name, table_name);
 
 -- ============================================================================
 -- TABLE: T_CONFIG
@@ -297,11 +281,8 @@ CREATE TABLE IF NOT EXISTS T_CONFIG (
   updated_by VARCHAR(255)
 );
 
-CREATE INDEX IF NOT EXISTS idx_config_key 
-  ON T_CONFIG(config_key);
-
-CREATE INDEX IF NOT EXISTS idx_config_active 
-  ON T_CONFIG(is_active);
+-- Config table is small, full scan is fine
+-- No clustering needed for T_CONFIG
 
 -- ============================================================================
 -- TABLE: T_AUDIT_LOG
@@ -337,14 +318,7 @@ CREATE TABLE IF NOT EXISTS T_AUDIT_LOG (
   event_timestamp TIMESTAMP_NTZ NOT NULL DEFAULT CURRENT_TIMESTAMP()
 );
 
-CREATE INDEX IF NOT EXISTS idx_audit_log_timestamp 
-  ON T_AUDIT_LOG(event_timestamp DESC);
-
-CREATE INDEX IF NOT EXISTS idx_audit_log_user 
-  ON T_AUDIT_LOG(user_role, event_timestamp DESC);
-
-CREATE INDEX IF NOT EXISTS idx_audit_log_event_type 
-  ON T_AUDIT_LOG(event_type, event_timestamp DESC);
+-- Clustering key handles sorting/pruning
 
 ALTER TABLE T_AUDIT_LOG CLUSTER BY (event_timestamp);
 

@@ -11,6 +11,7 @@ RETURNS OBJECT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -273,12 +274,9 @@ def cache_table_stat(session: snowpark.Session, cache_key: str, stat: dict):
     except Exception as e:
         # If caching fails, continue (not critical)
         pass
-
-# Entry point
-return main(session, table_list)
 $$;
 
-COMMENT ON PROCEDURE SP_GET_TABLE_STATS IS 
+COMMENT ON PROCEDURE SP_GET_TABLE_STATS(ARRAY) IS 
   'Collects table statistics from INFORMATION_SCHEMA with 1-hour TTL caching.';
 
 -- Grant execute permission

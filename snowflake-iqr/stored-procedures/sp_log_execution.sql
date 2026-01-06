@@ -17,6 +17,7 @@ RETURNS BOOLEAN
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -151,13 +152,9 @@ def get_rule_passed(rule_evals: list, rule_id: int):
 def escape_sql(text: str) -> str:
     """Escape single quotes for SQL."""
     return text.replace("'", "''")
-
-# Entry point
-return main(session, execution_id, request_id, user_role, query_hash, 
-           routing_decision, metadata)
 $$;
 
-COMMENT ON PROCEDURE SP_LOG_EXECUTION IS 
+COMMENT ON PROCEDURE SP_LOG_EXECUTION(VARCHAR, VARCHAR, VARCHAR, VARCHAR, OBJECT, OBJECT) IS 
   'Logs execution details to T_EXECUTION_LOG with PII protection (query hashing).';
 
 -- Grant execute permission

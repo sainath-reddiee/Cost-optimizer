@@ -14,6 +14,7 @@ RETURNS OBJECT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -149,12 +150,9 @@ def update_cache(session: snowpark.Session, db_name: str, schema_name: str,
             updated_at = CURRENT_TIMESTAMP()
         WHERE cache_key = '{cache_key}'
     """).collect()
-
-# Entry point
-return main(session, target_database, target_schema)
 $$;
 
-COMMENT ON PROCEDURE SP_REFRESH_METADATA_CACHE IS 
+COMMENT ON PROCEDURE SP_REFRESH_METADATA_CACHE(VARCHAR, VARCHAR) IS 
   'Admin procedure to manually refresh metadata cache, bypassing 1-hour TTL.';
 
 -- Grant execute permission (admin-only)

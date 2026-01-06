@@ -73,8 +73,11 @@ BEGIN
   GROUP BY DATE_TRUNC('HOUR', created_at), target_engine, status;
 END;
 
+
+-- Add comment before resuming
+COMMENT ON TASK TASK_AGGREGATE_METRICS IS 
+  'Hourly aggregation of execution logs into metrics table for dashboard performance';
+
 -- Start the task
 ALTER TASK TASK_AGGREGATE_METRICS RESUME;
 
-COMMENT ON TASK TASK_AGGREGATE_METRICS IS 
-  'Hourly aggregation of execution logs into metrics table for dashboard performance';

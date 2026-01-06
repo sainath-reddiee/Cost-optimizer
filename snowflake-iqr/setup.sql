@@ -25,25 +25,31 @@ CREATE SCHEMA IF NOT EXISTS IQR_APP.APP
 USE SCHEMA IQR_APP.APP;
 
 -- ============================================================================
--- STEP 2: Create Tables
+-- STEP 2: Create Roles
+-- ============================================================================
+
+!source security/roles.sql
+
+-- ============================================================================
+-- STEP 3: Create Tables
 -- ============================================================================
 
 !source schema/tables.sql
 
 -- ============================================================================
--- STEP 3: Create Views
+-- STEP 4: Create Views
 -- ============================================================================
 
 !source schema/views.sql
 
 -- ============================================================================
--- STEP 4: Create User-Defined Functions
+-- STEP 5: Create User-Defined Functions
 -- ============================================================================
 
 !source user-defined-functions/udf_estimate_credits.sql
 
 -- ============================================================================
--- STEP 5: Create Stored Procedures
+-- STEP 6: Create Stored Procedures
 -- ============================================================================
 
 !source stored-procedures/sp_analyze_query.sql
@@ -55,11 +61,11 @@ USE SCHEMA IQR_APP.APP;
 !source stored-procedures/sp_refresh_metadata_cache.sql
 
 -- ============================================================================
--- STEP 6: Create Roles and Grants
+-- STEP 7: Create Grants
 -- ============================================================================
 
-!source security/roles.sql
 !source security/grants.sql
+
 
 -- ============================================================================
 -- STEP 7: Create Scheduled Tasks
@@ -74,17 +80,31 @@ USE SCHEMA IQR_APP.APP;
 
 -- Insert default configuration values
 INSERT INTO T_CONFIG (config_id, config_key, config_value, value_type, description, default_value)
-VALUES
-  (UUID_STRING(), 'routing.rules.dataset_size_mb', TO_VARIANT(500), 'INT', 'Maximum dataset size for DuckDB routing (MB)', TO_VARIANT(500)),
-  (UUID_STRING(), 'routing.rules.large_join_mb', TO_VARIANT(100), 'INT', 'Maximum join table size for DuckDB routing (MB)', TO_VARIANT(100)),
-  (UUID_STRING(), 'routing.metadata.cache_ttl_hours', TO_VARIANT(1), 'INT', 'Metadata cache TTL (hours)', TO_VARIANT(1)),
-  (UUID_STRING(), 'routing.metadata.collection_timeout_seconds', TO_VARIANT(30), 'INT', 'Metadata collection timeout (seconds)', TO_VARIANT(30)),
-  (UUID_STRING(), 'duckdb.execution.timeout_seconds', TO_VARIANT(300), 'INT', 'DuckDB query timeout (seconds)', TO_VARIANT(300)),
-  (UUID_STRING(), 'duckdb.execution.memory_limit_mb', TO_VARIANT(2048), 'INT', 'DuckDB memory limit per container (MB)', TO_VARIANT(2048)),
-  (UUID_STRING(), 'duckdb.execution.cpu_cores', TO_VARIANT(2), 'INT', 'DuckDB CPU cores per container', TO_VARIANT(2)),
-  (UUID_STRING(), 'logging.execution_log.retention_days', TO_VARIANT(30), 'INT', 'Execution log retention (days)', TO_VARIANT(30)),
-  (UUID_STRING(), 'monitoring.alerts.fallback_rate_threshold', TO_VARIANT(5.0), 'FLOAT', 'Fallback rate alert threshold (%)', TO_VARIANT(5.0)),
-  (UUID_STRING(), 'monitoring.alerts.timeout_rate_threshold', TO_VARIANT(2.0), 'FLOAT', 'Timeout rate alert threshold (%)', TO_VARIANT(2.0));
+WITH config_data AS (
+  SELECT 
+    'routing.rules.dataset_size_mb' AS config_key,
+    TO_VARIANT(500) AS config_value,
+    'INT' AS value_type,
+    'Maximum dataset size for DuckDB routing (MB)' AS description,
+    TO_VARIANT(500) AS default_value
+  UNION ALL SELECT 'routing.rules.large_join_mb', TO_VARIANT(100), 'INT', 'Maximum join table size for DuckDB routing (MB)', TO_VARIANT(100)
+  UNION ALL SELECT 'routing.metadata.cache_ttl_hours', TO_VARIANT(1), 'INT', 'Metadata cache TTL (hours)', TO_VARIANT(1)
+  UNION ALL SELECT 'routing.metadata.collection_timeout_seconds', TO_VARIANT(30), 'INT', 'Metadata collection timeout (seconds)', TO_VARIANT(30)
+  UNION ALL SELECT 'duckdb.execution.timeout_seconds', TO_VARIANT(300), 'INT', 'DuckDB query timeout (seconds)', TO_VARIANT(300)
+  UNION ALL SELECT 'duckdb.execution.memory_limit_mb', TO_VARIANT(2048), 'INT', 'DuckDB memory limit per container (MB)', TO_VARIANT(2048)
+  UNION ALL SELECT 'duckdb.execution.cpu_cores', TO_VARIANT(2), 'INT', 'DuckDB CPU cores per container', TO_VARIANT(2)
+  UNION ALL SELECT 'logging.execution_log.retention_days', TO_VARIANT(30), 'INT', 'Execution log retention (days)', TO_VARIANT(30)
+  UNION ALL SELECT 'monitoring.alerts.fallback_rate_threshold', TO_VARIANT(5.0), 'FLOAT', 'Fallback rate alert threshold (%)', TO_VARIANT(5.0)
+  UNION ALL SELECT 'monitoring.alerts.timeout_rate_threshold', TO_VARIANT(2.0), 'FLOAT', 'Timeout rate alert threshold (%)', TO_VARIANT(2.0)
+)
+SELECT 
+  UUID_STRING() AS config_id,
+  config_key,
+  config_value,
+  value_type,
+  description,
+  default_value
+FROM config_data;
 
 -- ============================================================================
 -- STEP 9: Create Internal Stage for Data
@@ -92,6 +112,78 @@ VALUES
 
 CREATE STAGE IF NOT EXISTS IQR_INTERNAL_STAGE
   COMMENT = 'Internal stage for DuckDB data mounting';
+
+-- ============================================================================
+-- STEP 10: Create External Stage for AWS S3 (Optional)
+-- ============================================================================
+-- This stage allows DuckDB to query data directly from S3
+-- Replace the URL and credentials with your actual S3 bucket details
+
+-- Option 1: External stage with AWS credentials (for development/testing)
+-- Uncomment and configure if you want to use AWS credentials directly
+/*
+CREATE STAGE IF NOT EXISTS IQR_EXTERNAL_STAGE_S3
+  URL = 's3://your-bucket-name/path/to/data/'
+  CREDENTIALS = (
+    AWS_KEY_ID = 'your-aws-access-key-id'
+    AWS_SECRET_KEY = 'your-aws-secret-access-key'
+  )
+  FILE_FORMAT = (
+    TYPE = 'PARQUET'
+    COMPRESSION = 'AUTO'
+  )
+  COMMENT = 'External stage for S3 data access (DuckDB queries)';
+*/
+
+-- Option 2: External stage with AWS IAM role (recommended for production)
+-- Uncomment and configure if you want to use IAM role authentication
+/*
+CREATE STAGE IF NOT EXISTS IQR_EXTERNAL_STAGE_S3
+  URL = 's3://your-bucket-name/path/to/data/'
+  STORAGE_INTEGRATION = your_s3_integration_name
+  FILE_FORMAT = (
+    TYPE = 'PARQUET'
+    COMPRESSION = 'AUTO'
+  )
+  COMMENT = 'External stage for S3 data access via IAM role (DuckDB queries)';
+*/
+
+-- Option 3: External stage for Azure Blob Storage
+-- Uncomment and configure if you're using Azure
+/*
+CREATE STAGE IF NOT EXISTS IQR_EXTERNAL_STAGE_AZURE
+  URL = 'azure://your-account.blob.core.windows.net/your-container/path/'
+  CREDENTIALS = (
+    AZURE_SAS_TOKEN = 'your-sas-token'
+  )
+  FILE_FORMAT = (
+    TYPE = 'PARQUET'
+    COMPRESSION = 'AUTO'
+  )
+  COMMENT = 'External stage for Azure Blob Storage (DuckDB queries)';
+*/
+
+-- Option 4: External stage for Google Cloud Storage
+-- Uncomment and configure if you're using GCS
+/*
+CREATE STAGE IF NOT EXISTS IQR_EXTERNAL_STAGE_GCS
+  URL = 'gcs://your-bucket-name/path/to/data/'
+  STORAGE_INTEGRATION = your_gcs_integration_name
+  FILE_FORMAT = (
+    TYPE = 'PARQUET'
+    COMPRESSION = 'AUTO'
+  )
+  COMMENT = 'External stage for GCS data access (DuckDB queries)';
+*/
+
+-- Grant usage on stages to IQR roles
+GRANT USAGE ON STAGE IQR_INTERNAL_STAGE TO ROLE IQR_USER_ROLE;
+GRANT USAGE ON STAGE IQR_INTERNAL_STAGE TO ROLE IQR_ADMIN_ROLE;
+
+-- Uncomment these grants if you create external stages
+-- GRANT USAGE ON STAGE IQR_EXTERNAL_STAGE_S3 TO ROLE IQR_USER_ROLE;
+-- GRANT USAGE ON STAGE IQR_EXTERNAL_STAGE_S3 TO ROLE IQR_ADMIN_ROLE;
+
 
 -- ============================================================================
 -- STEP 10: Verification

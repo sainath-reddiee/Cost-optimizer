@@ -16,6 +16,7 @@ RETURNS OBJECT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -155,12 +156,9 @@ def simulate_duckdb_execution(session: snowpark.Session, query_sql: str,
             'status': 'ERROR',
             'error_message': str(e)
         }
-
-# Entry point
-return main(session, execution_id, query_sql, data_locations, timeout_seconds)
 $$;
 
-COMMENT ON PROCEDURE SP_EXECUTE_DUCKDB IS 
+COMMENT ON PROCEDURE SP_EXECUTE_DUCKDB(VARCHAR, VARCHAR, ARRAY, INT) IS 
   'Executes query in DuckDB container via Snowpark Container Services. Handles timeout and fallback.';
 
 -- Grant execute permission

@@ -10,6 +10,7 @@ CREATE OR REPLACE FUNCTION UDF_ESTIMATE_CREDITS(dataset_size_mb FLOAT)
 RETURNS FLOAT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
+HANDLER = 'estimate_credits'
 AS
 $$
 def estimate_credits(dataset_size_mb: float) -> float:
@@ -57,12 +58,9 @@ def estimate_credits(dataset_size_mb: float) -> float:
     
     # Round to 4 decimal places
     return round(credits_saved, 4)
-
-# Entry point
-return estimate_credits(dataset_size_mb)
 $$;
 
-COMMENT ON FUNCTION UDF_ESTIMATE_CREDITS IS 
+COMMENT ON FUNCTION UDF_ESTIMATE_CREDITS(FLOAT) IS 
   'Estimates Snowflake credits saved by routing to DuckDB based on dataset size.';
 
 -- Grant execute permission

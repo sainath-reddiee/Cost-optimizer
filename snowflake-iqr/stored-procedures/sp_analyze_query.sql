@@ -14,6 +14,7 @@ RETURNS OBJECT
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.9'
 PACKAGES = ('snowflake-snowpark-python==1.13.0', 'sqlparse==0.4.4')
+HANDLER = 'main'
 EXECUTE AS OWNER
 AS
 $$
@@ -177,12 +178,9 @@ def get_query_type(statement) -> str:
             return token.value.upper()
     
     return 'UNKNOWN'
-
-# Entry point
-return main(session, query_sql)
 $$;
 
-COMMENT ON PROCEDURE SP_ANALYZE_QUERY IS 
+COMMENT ON PROCEDURE SP_ANALYZE_QUERY(VARCHAR) IS 
   'Analyzes SQL query structure to extract tables, operations, and complexity.';
 
 -- Grant execute permission
