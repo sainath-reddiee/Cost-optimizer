@@ -163,34 +163,76 @@ def main(session: snowpark.Session, query_sql: str, user_role: str,
                 # Simple linear estimate (0.0002 credits per MB)
                 credits_saved = total_size_mb * 0.0002
             
-            # Round to 4 decimal places to avoid scientific notation
-            # This gives us precision to 0.0001 credits (~$0.00003 at $3/credit)
-            decision['estimated_credit_saved'] = round(credits_saved, 4)
+            # Format as string to guarantee no scientific notation
+            # Display as fixed decimal: 0.0020 instead of 2.0e-3
+            decision['estimated_credit_saved'] = f"{credits_saved:.4f}"
 
 
         # ====================================================================
-        # STEP 4: FAST LOGGING
+        # STEP 4: LOGGING TO BOTH TABLES
         # ====================================================================
-        # We construct the INSERT directly to avoid SP call overhead
         try:
+            # Properly escape JSON strings
+            rule_evals_json = json.dumps(decision.get('rule_evaluations', [])).replace("'", "''")
+            metadata_json = json.dumps(full_metadata).replace("'", "''")
+            routing_reason_safe = decision['routing_reason'].replace("'", "''")
+            
+            # Convert credit string back to float for numeric column
+            credit_value = float(decision['estimated_credit_saved']) if isinstance(decision['estimated_credit_saved'], str) else decision['estimated_credit_saved']
+            
+            # Insert into T_EXECUTION_LOG (execution metrics)
             log_sql = f"""
                 INSERT INTO IQR_APP.APP.T_EXECUTION_LOG (
                     execution_id, request_id, user_role, query_hash,
                     target_engine, routing_confidence, routing_reason,
-                    estimated_credit_saved, fallback_plan, rule_evaluations,
-                    metadata_snapshot, status, error_message
+                    estimated_credit_saved, fallback_plan, status,
+                    dataset_size_mb
                 ) VALUES (
                     '{execution_id}', '{request_id}', '{user_role}', '{query_hash}',
-                    '{decision['target_engine']}', {decision['confidence']}, '{decision['routing_reason'].replace("'", "''")}',
-                    {decision['estimated_credit_saved']}, '{decision['fallback_plan']}',
-                    PARSE_JSON('{json.dumps(decision.get('rule_evaluations', []))}'),
-                    PARSE_JSON('{json.dumps(full_metadata).replace("'", "''")}'),
-                    'SUCCESS', NULL
+                    '{decision['target_engine']}', {decision['confidence']}, '{routing_reason_safe}',
+                    {credit_value}, '{decision['fallback_plan']}', 'SUCCESS',
+                    {total_size_mb}
                 )
             """
             session.sql(log_sql).collect()
-        except:
-            pass # logging should not fail query
+            
+            # Insert into T_ROUTING_DECISIONS (routing decision details)
+            decision_id = str(uuid.uuid4())
+            decision_sql = f"""
+                INSERT INTO IQR_APP.APP.T_ROUTING_DECISIONS (
+                    decision_id, execution_id, query_hash,
+                    dataset_size_mb, query_complexity,
+                    rule_evaluations, target_engine, confidence, reason,
+                    metadata_snapshot
+                ) VALUES (
+                    '{decision_id}', '{execution_id}', '{query_hash}',
+                    {total_size_mb}, '{full_metadata.get('complexity', 'UNKNOWN')}',
+                    PARSE_JSON('{rule_evals_json}'),
+                    '{decision['target_engine']}', {decision['confidence']}, '{routing_reason_safe}',
+                    PARSE_JSON('{metadata_json}')
+                )
+            """
+            session.sql(decision_sql).collect()
+            
+        except Exception as e:
+            # Log error but don't fail the routing
+            error_msg = str(e).replace("'", "''")
+            try:
+                session.sql(f"""
+                    INSERT INTO IQR_APP.APP.T_EXECUTION_LOG (
+                        execution_id, request_id, user_role, query_hash,
+                        target_engine, routing_confidence, routing_reason,
+                        estimated_credit_saved, fallback_plan,
+                        status, fallback_reason
+                    ) VALUES (
+                        '{execution_id}', '{request_id}', '{user_role}', '{query_hash}',
+                        'SNOWFLAKE', 100, 'Logging error - routed to Snowflake',
+                        0.0, 'SNOWFLAKE',
+                        'ERROR', '{error_msg}'
+                    )
+                """).collect()
+            except:
+                pass  # If even error logging fails, continue
             
         # Add metadata to return object
         decision['execution_id'] = execution_id
@@ -211,7 +253,7 @@ def create_decision_obj(engine, confidence, reason):
         'target_engine': engine,
         'confidence': confidence,
         'routing_reason': reason,
-        'estimated_credit_saved': 0.0,
+        'estimated_credit_saved': '0.0000',  # String to avoid scientific notation
         'fallback_plan': 'SNOWFLAKE',
         'rule_evaluations': [] # Simplified for speed
     }
@@ -223,7 +265,7 @@ def create_fallback_decision(exec_id, req_id, conf, reason):
         'target_engine': 'SNOWFLAKE',
         'confidence': conf,
         'routing_reason': reason,
-        'estimated_credit_saved': 0.0, 
+        'estimated_credit_saved': '0.0000',  # String to avoid scientific notation 
         'fallback_plan': 'SNOWFLAKE'
     }
 

@@ -1,0 +1,432 @@
+# IQR Advanced Routing Rules - Production Configuration
+# Sophisticated, enterprise-grade routing logic
+
+# ============================================================================
+# GLOBAL SETTINGS
+# ============================================================================
+
+settings:
+  # Dynamic role detection
+  enable_snowflake_role_sync: true  # Query Snowflake for actual user roles
+  role_cache_ttl_minutes: 60
+  
+  # Budget tracking
+  enable_cost_tracking: true
+  budget_period: monthly  # monthly, weekly, daily
+  budget_alert_threshold: 0.8  # Alert at 80% of budget
+  
+  # ML/AI features
+  enable_ml_predictions: true
+  ml_confidence_threshold: 0.75
+  pattern_learning_window_days: 30
+  
+  # Performance
+  enable_query_batching: true
+  batch_window_ms: 5000
+  max_batch_size: 10
+  
+  # Caching
+  enable_predictive_cache: true
+  cache_warming_schedule: "0 8,12,17 * * *"  # 8am, 12pm, 5pm
+  max_cache_size_gb: 50
+
+# ============================================================================
+# ROUTING RULES (Priority Order)
+# ============================================================================
+
+rules:
+  # ==========================================================================
+  # TIER 1: CRITICAL BUSINESS OPERATIONS (Priority 1-10)
+  # ==========================================================================
+  
+  - name: production_etl_priority
+    enabled: true
+    priority: 1
+    description: "Production ETL jobs get dedicated resources"
+    conditions:
+      query_source: ["AIRFLOW", "DBT", "FIVETRAN"]
+      query_tag_contains: "PROD"
+    action:
+      engine: SNOWFLAKE
+      warehouse: LARGE
+      query_tag: "CRITICAL_ETL"
+      reason: "Production ETL - dedicated large warehouse"
+  
+  - name: real_time_analytics
+    enabled: true
+    priority: 2
+    description: "Real-time dashboards need fast response"
+    conditions:
+      table_pattern: "RT_.*|REALTIME_.*"  # Regex pattern
+      max_latency_ms: 1000
+    action:
+      engine: SNOWFLAKE
+      warehouse: MEDIUM
+      enable_result_cache: true
+      reason: "Real-time analytics - sub-second response required"
+  
+  - name: financial_reporting_compliance
+    enabled: true
+    priority: 3
+    description: "Financial data must use Snowflake for audit trail"
+    conditions:
+      table_pattern: "FINANCE_.*|ACCOUNTING_.*|REVENUE_.*"
+      or:
+        schema_name: ["FINANCE", "ACCOUNTING"]
+    action:
+      engine: SNOWFLAKE
+      warehouse: MEDIUM
+      enable_query_audit: true
+      enable_data_masking: true
+      reason: "Financial data - compliance and audit requirements"
+  
+  - name: pii_data_protection
+    enabled: true
+    priority: 4
+    description: "PII data stays in Snowflake with masking"
+    conditions:
+      contains_pii: true  # Detected by column name patterns
+      column_pattern: ".*EMAIL.*|.*SSN.*|.*PHONE.*|.*ADDRESS.*"
+    action:
+      engine: SNOWFLAKE
+      warehouse: SMALL
+      enable_data_masking: true
+      require_role: ["DATA_STEWARD", "COMPLIANCE_ADMIN"]
+      reason: "PII data - security and privacy requirements"
+  
+  # ==========================================================================
+  # TIER 2: SLA-BASED ROUTING (Priority 11-20)
+  # ==========================================================================
+  
+  - name: sla_platinum_users
+    enabled: true
+    priority: 11
+    description: "Platinum SLA users get guaranteed performance"
+    conditions:
+      user_sla_tier: PLATINUM
+    action:
+      engine: SNOWFLAKE
+      warehouse: LARGE
+      max_queue_time_seconds: 5
+      reason: "Platinum SLA - guaranteed fast response"
+  
+  - name: sla_gold_users
+    enabled: true
+    priority: 12
+    description: "Gold SLA users get priority routing"
+    conditions:
+      user_sla_tier: GOLD
+      query_complexity: ["MEDIUM", "HIGH"]
+    action:
+      engine: SNOWFLAKE
+      warehouse: MEDIUM
+      reason: "Gold SLA - priority access"
+  
+  - name: sla_silver_smart_routing
+    enabled: true
+    priority: 13
+    description: "Silver SLA uses intelligent routing"
+    conditions:
+      user_sla_tier: SILVER
+      dataset_size_mb: "< 100"
+    action:
+      engine: DUCKDB
+      fallback_warehouse: SMALL
+      reason: "Silver SLA - cost-optimized routing"
+  
+  # ==========================================================================
+  # TIER 3: COST OPTIMIZATION (Priority 21-40)
+  # ==========================================================================
+  
+  - name: department_budget_enforcement
+    enabled: true
+    priority: 21
+    description: "Enforce per-department monthly budgets"
+    conditions:
+      department_budget_remaining_usd: "< 100"
+      query_estimated_cost_usd: "> 10"
+    action:
+      engine: DUCKDB
+      notify: ["department_head", "finance_team"]
+      alert_message: "Department approaching budget limit"
+      reason: "Budget limit - routing to DuckDB to conserve credits"
+  
+  - name: off_peak_large_queries
+    enabled: true
+    priority: 22
+    description: "Defer expensive queries to off-peak hours"
+    conditions:
+      time_of_day: "09:00-18:00"
+      day_of_week: "Monday-Friday"
+      query_estimated_cost_usd: "> 5"
+      query_priority: ["LOW", "NORMAL"]
+    action:
+      engine: DEFER
+      defer_until: "19:00"  # 7 PM
+      notify: user
+      reason: "Large query deferred to off-peak hours (7 PM)"
+  
+  - name: warehouse_warmth_optimization
+    enabled: true
+    priority: 23
+    description: "Use already-running warehouses when available"
+    conditions:
+      warehouse_state: RUNNING
+      warehouse_idle_time_seconds: "< 300"  # Less than 5 min idle
+      query_size_mb: "< 500"
+    action:
+      engine: SNOWFLAKE
+      use_existing_warehouse: true
+      reason: "Warehouse already running - maximizing utilization"
+  
+  - name: query_result_reuse
+    enabled: true
+    priority: 24
+    description: "Reuse recent query results"
+    conditions:
+      query_similarity_score: "> 0.95"  # 95% similar to recent query
+      cache_age_minutes: "< 60"
+      data_freshness_requirement: "< 60"  # User accepts 1-hour-old data
+    action:
+      engine: CACHE
+      reason: "Returning cached result (< 1 hour old)"
+  
+  # ==========================================================================
+  # TIER 4: INTELLIGENT PATTERN DETECTION (Priority 41-60)
+  # ==========================================================================
+  
+  - name: dashboard_auto_refresh
+    enabled: true
+    priority: 41
+    description: "Detect and optimize dashboard refresh patterns"
+    conditions:
+      query_frequency_per_hour: "> 4"
+      query_similarity_score: "> 0.90"
+      source_tool: ["TABLEAU", "POWERBI", "LOOKER", "METABASE"]
+    action:
+      engine: DUCKDB
+      cache_ttl_minutes: 15
+      enable_predictive_prefetch: true
+      reason: "Dashboard refresh detected - using cache + prefetch"
+  
+  - name: exploratory_data_analysis
+    enabled: true
+    priority: 42
+    description: "Detect exploratory analysis patterns"
+    conditions:
+      query_has_limit: true
+      limit_value: "< 1000"
+      query_pattern: "SELECT.*LIMIT|SAMPLE|TOP"
+      user_session_query_count: "> 5"  # Multiple queries in session
+    action:
+      engine: DUCKDB
+      reason: "Exploratory analysis - fast iteration on DuckDB"
+  
+  - name: ml_feature_engineering
+    enabled: true
+    priority: 43
+    description: "ML feature engineering workloads"
+    conditions:
+      query_tag_contains: ["ML", "FEATURE", "TRAINING"]
+      or:
+        table_pattern: "ML_.*|FEATURES_.*"
+    action:
+      engine: SNOWFLAKE
+      warehouse: LARGE
+      enable_result_cache: false  # Fresh data for training
+      reason: "ML workload - dedicated resources"
+  
+  - name: incremental_data_loading
+    enabled: true
+    priority: 44
+    description: "Incremental loads use partition pruning"
+    conditions:
+      query_has_date_filter: true
+      date_range_days: "< 7"
+      table_is_partitioned: true
+    action:
+      engine: DUCKDB
+      enable_partition_pruning: true
+      reason: "Incremental load - partition pruning on DuckDB"
+  
+  # ==========================================================================
+  # TIER 5: QUERY COMPLEXITY ANALYSIS (Priority 61-80)
+  # ==========================================================================
+  
+  - name: complex_multi_join
+    enabled: true
+    priority: 61
+    description: "Complex joins need Snowflake optimizer"
+    conditions:
+      join_count: "> 5"
+      or:
+        total_join_size_mb: "> 1000"
+    action:
+      engine: SNOWFLAKE
+      warehouse: LARGE
+      enable_query_acceleration: true
+      reason: "Complex multi-join - Snowflake optimizer required"
+  
+  - name: window_function_heavy
+    enabled: true
+    priority: 62
+    description: "Window functions with large partitions"
+    conditions:
+      window_function_count: "> 3"
+      partition_size_estimate_mb: "> 100"
+    action:
+      engine: SNOWFLAKE
+      warehouse: MEDIUM
+      reason: "Heavy window functions - Snowflake optimized"
+  
+  - name: recursive_cte
+    enabled: true
+    priority: 63
+    description: "Recursive CTEs need Snowflake"
+    conditions:
+      has_recursive_cte: true
+    action:
+      engine: SNOWFLAKE
+      warehouse: MEDIUM
+      reason: "Recursive CTE - Snowflake required"
+  
+  - name: simple_aggregation
+    enabled: true
+    priority: 64
+    description: "Simple aggregations on small datasets"
+    conditions:
+      query_type: SELECT
+      has_group_by: true
+      group_by_cardinality: "< 10000"
+      dataset_size_mb: "< 100"
+    action:
+      engine: DUCKDB
+      reason: "Simple aggregation - DuckDB optimized"
+  
+  # ==========================================================================
+  # TIER 6: DATA LINEAGE & GOVERNANCE (Priority 81-90)
+  # ==========================================================================
+  
+  - name: certified_datasets_only
+    enabled: true
+    priority: 81
+    description: "Production reports use certified data only"
+    conditions:
+      query_tag_contains: "PROD_REPORT"
+      table_certification_status: "!= CERTIFIED"
+    action:
+      engine: REJECT
+      error_message: "Production reports must use CERTIFIED datasets only"
+      notify: ["data_governance_team", "user"]
+      reason: "Data governance - uncertified data blocked"
+  
+  - name: data_lineage_tracking
+    enabled: true
+    priority: 82
+    description: "Track lineage for critical tables"
+    conditions:
+      table_pattern: "PROD_.*|MASTER_.*|GOLDEN_.*"
+    action:
+      engine: SNOWFLAKE
+      enable_lineage_tracking: true
+      enable_query_audit: true
+      reason: "Critical table - lineage tracking enabled"
+  
+  # ==========================================================================
+  # TIER 7: FALLBACK & DEFAULT (Priority 91-100)
+  # ==========================================================================
+  
+  - name: ml_cost_prediction_routing
+    enabled: true
+    priority: 91
+    description: "ML model predicts optimal engine"
+    conditions:
+      ml_prediction_confidence: "> 0.75"
+    action:
+      engine: "${ml_predicted_engine}"  # Dynamic from ML model
+      reason: "ML prediction (${ml_confidence}% confidence)"
+  
+  - name: size_based_routing
+    enabled: true
+    priority: 95
+    description: "Route based on dataset size"
+    conditions:
+      total_dataset_size_mb: "> 500"
+    action:
+      engine: SNOWFLAKE
+      warehouse: SMALL
+      reason: "Dataset > 500MB - Snowflake required"
+  
+  - name: default_duckdb_routing
+    enabled: true
+    priority: 99
+    description: "Default to DuckDB for cost savings"
+    conditions: {}  # Always matches
+    action:
+      engine: DUCKDB
+      fallback_warehouse: XSMALL
+      reason: "Default routing - DuckDB for cost optimization"
+
+# ============================================================================
+# ADVANCED FEATURES
+# ============================================================================
+
+advanced_features:
+  # Dynamic user role detection
+  user_role_detection:
+    enabled: true
+    query: "SELECT CURRENT_ROLE()"
+    cache_ttl_minutes: 60
+  
+  # Department budget tracking
+  department_budgets:
+    enabled: true
+    default_monthly_budget_usd: 1000
+    overrides:
+      ENGINEERING: 5000
+      DATA_SCIENCE: 3000
+      FINANCE: 2000
+      MARKETING: 1500
+  
+  # SLA tier mapping
+  sla_tiers:
+    enabled: true
+    detection_method: "user_attribute"  # or "query_tag"
+    tiers:
+      PLATINUM:
+        max_queue_time_seconds: 5
+        guaranteed_warehouse: LARGE
+        cost_multiplier: 1.0
+      GOLD:
+        max_queue_time_seconds: 15
+        guaranteed_warehouse: MEDIUM
+        cost_multiplier: 0.8
+      SILVER:
+        max_queue_time_seconds: 60
+        guaranteed_warehouse: SMALL
+        cost_multiplier: 0.5
+  
+  # Query complexity scoring
+  complexity_scoring:
+    enabled: true
+    weights:
+      join_count: 2
+      window_function_count: 3
+      subquery_depth: 2
+      cte_count: 1
+      distinct_tables: 1
+    thresholds:
+      simple: 0-5
+      medium: 6-15
+      high: 16+
+  
+  # PII detection
+  pii_detection:
+    enabled: true
+    patterns:
+      - ".*EMAIL.*"
+      - ".*SSN.*"
+      - ".*PHONE.*"
+      - ".*CREDIT_CARD.*"
+      - ".*ADDRESS.*"
+      - ".*DOB.*"

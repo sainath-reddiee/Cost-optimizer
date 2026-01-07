@@ -1,10 +1,8 @@
-# Dockerfile for DuckDB Container
-# Snowflake Native App: Intelligent Query Router (IQR)
+# Dockerfile for IQR Proxy Server
+# Snowflake Native App: Intelligent Query Router (IQR) v2.0
 #
-# NOTE: This is a reference Dockerfile. In production, you would:
-# 1. Build this image: docker build -t iqr-duckdb:latest .
-# 2. Push to Snowflake registry: docker push <registry>/iqr-duckdb:latest
-# 3. Reference in manifest.yml
+# This container runs a FastAPI proxy server that intercepts SQL queries
+# and routes them to either DuckDB or Snowflake based on routing rules.
 
 FROM python:3.9-slim
 
@@ -14,23 +12,27 @@ RUN apt-get update && apt-get install -y \
     g++ \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies
-RUN pip install --no-cache-dir \
-    duckdb==0.9.2 \
-    snowflake-connector-python==3.6.0
-
-# Copy executor script
-COPY duckdb_executor.py /app/duckdb_executor.py
-
 # Set working directory
 WORKDIR /app
 
-# Make script executable
-RUN chmod +x duckdb_executor.py
+# Copy proxy server code
+COPY proxy/ /app/
 
-# Set resource limits (can be overridden by Snowpark Container Services)
-ENV DUCKDB_MEMORY_LIMIT=2048MB
-ENV DUCKDB_THREADS=2
+# Install Python dependencies
+RUN pip install --no-cache-dir -r requirements.txt
 
-# Entry point
-ENTRYPOINT ["python3", "/app/duckdb_executor.py"]
+# Expose FastAPI port
+EXPOSE 8000
+
+# Set environment variables
+ENV PROXY_HOST=0.0.0.0
+ENV PROXY_PORT=8000
+ENV DUCKDB_MEMORY_LIMIT=4GB
+ENV DUCKDB_THREADS=4
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD python -c "import requests; requests.get('http://localhost:8000/health')"
+
+# Entry point - run FastAPI server
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
